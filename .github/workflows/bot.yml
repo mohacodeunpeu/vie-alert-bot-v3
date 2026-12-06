@@ -93,6 +93,19 @@ jobs:
           MAX_INTERVAL:        '60'
         run: python main.py
 
+      # Un exit 0 ne prouve pas la collecte : le badge passe au rouge si
+      # aucune source n'a repondu pendant ce passage.
+      - name: Verifier la collecte VIE
+        if: always()
+        run: |
+          [ -f vie_sante.json ] || { echo "::error title=VIE::aucun etat de collecte"; exit 1; }
+          verdict=$(python -c "import json;print(json.load(open('vie_sante.json'))['verdict'])")
+          echo "::notice title=VIE collecte::$(cat vie_sante.json | tr -d '\n')"
+          case "$verdict" in
+            sources_indisponibles|erreur_authentification|aucune_collecte)
+              echo "::error title=VIE::$verdict"; exit 1 ;;
+          esac
+
       - name: Sauvegarder l'etat
         if: always()
         uses: actions/cache/save@v4

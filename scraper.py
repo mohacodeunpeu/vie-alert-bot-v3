@@ -19,7 +19,9 @@ import config
 logger = logging.getLogger(__name__)
 
 # URL reelle du backend (decouverte via DevTools)
-CIVIWEB_API = "https://civiweb-api-prd.azurewebsites.net/api/Offers/Search"
+# 06/12/2026 : civiweb-api-prd.azurewebsites.net repond « Web App - Unavailable »
+# (403). Le site officiel interroge desormais cette adresse, avec le meme jeton B2C.
+CIVIWEB_API = "https://api-mon-vie-via.businessfrance.fr/api/Offers/search"
 FALLBACK_API = "https://mon-vie-via.businessfrance.fr/api/offres/recherche"
 
 # L'API civiweb refuse limit > 200 (HTTP 400).
@@ -129,7 +131,9 @@ def _fetch_civiweb() -> list[dict]:
     total_count = 0
 
     for page in range(MAX_CIVIWEB_PAGES):
-        body = {"page": page, "limit": CIVIWEB_PAGE_SIZE}
+        body = {"query": "", "activitySectorId": [], "missionsTypesIds": [],
+                "missionsDurations": [], "geographicZones": [], "countriesIds": [],
+                "skip": page * CIVIWEB_PAGE_SIZE, "limit": CIVIWEB_PAGE_SIZE, "sort": 0}
         try:
             resp = requests.post(CIVIWEB_API, json=body,
                                  headers=_headers(with_json=True), timeout=15)
@@ -139,10 +143,14 @@ def _fetch_civiweb() -> list[dict]:
 
         if resp.status_code == 401:
             logger.error("[CIVIWEB] Token invalide ou expire")
+            _noter("civiweb", "auth", 0, "HTTP 401")
             return []
         if resp.status_code != 200:
             logger.warning("[CIVIWEB] HTTP %d page %d: %s",
                            resp.status_code, page, resp.text[:200])
+            if not all_offers:
+                _noter("civiweb", "indisponible", 0, f"HTTP {resp.status_code}")
+                return []
             break
 
         try:
@@ -174,6 +182,7 @@ def _fetch_civiweb() -> list[dict]:
 
     logger.info("[CIVIWEB] %d offres parsees (total annonce: %d)",
                 len(all_offers), total_count)
+    _noter("civiweb", "ok", len(all_offers))
     return all_offers
 
 
@@ -199,6 +208,9 @@ def _fetch_original_api() -> list[dict]:
 
         if resp.status_code not in (200,):
             logger.warning("[API] HTTP %d", resp.status_code)
+            if not all_offers:
+                _noter("api_historique", "indisponible", 0, f"HTTP {resp.status_code}")
+                return []
             break
 
         try:
@@ -245,6 +257,7 @@ def _fetch_original_api() -> list[dict]:
         time.sleep(0.3)
 
     logger.info("[API] %d offres via API originale", len(all_offers))
+    _noter("api_historique", "ok", len(all_offers))
     return all_offers
 
 
@@ -259,6 +272,7 @@ def _fetch_html() -> list[dict]:
         return []
 
     if resp.status_code != 200:
+        _noter("html", "indisponible", 0, f"HTTP {resp.status_code}")
         return []
 
     soup   = BeautifulSoup(resp.text, "lxml")
@@ -287,10 +301,18 @@ def _fetch_html() -> list[dict]:
                 continue
 
     logger.info("[HTML] %d offres extraites", len(offers))
+    _noter("html", "ok" if offers else "vide", len(offers))
     return offers
 
 
 # ── Point d'entree ────────────────────────────────────────────────────────────────
+
+SANTE = {}
+
+
+def _noter(source: str, etat: str, n: int = 0, detail: str = "") -> None:
+    SANTE[source] = {"etat": etat, "offres": n, "detail": detail[:120]}
+
 
 def fetch_offers() -> list[dict]:
     """
@@ -299,7 +321,10 @@ def fetch_offers() -> list[dict]:
     2. GET API originale
     3. Scraping HTML
     """
+    SANTE.clear()
     token = auth.get_token()
+    if not token:
+        _noter("civiweb", "auth", 0, "aucun jeton")
     if token:
         offers = _fetch_civiweb()
         if offers:
