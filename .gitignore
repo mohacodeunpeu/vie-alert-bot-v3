@@ -16,3 +16,4 @@ __pycache__/
 # public. Un « git add -A » sans cette ligne l'embarque en entier.
 .venv/
 venv/
+vie_sante.json

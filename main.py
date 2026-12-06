@@ -124,6 +124,7 @@ def run() -> None:
 
             logger.info("[CYCLE #%d] %d offres recuperees, %d nouvelles",
                         cycle, len(offers), len(new_offers))
+            _ecrire_sante(len(offers), len(new_offers))
 
             # Premier demarrage : marquer tout comme vu sans notifier ni postuler
             if first_run and new_offers:
@@ -239,6 +240,26 @@ def _wait_next(cycle: int) -> None:
     except KeyboardInterrupt:
         logger.info("Arret demande")
         raise
+
+
+def _ecrire_sante(collectees: int, nouvelles: int) -> None:
+    """Etat de collecte, distinct du code de sortie (lu par le workflow)."""
+    sources = dict(scraper.SANTE)
+    etats = {v["etat"] for v in sources.values()}
+    if nouvelles:
+        verdict = "nouvelles_offres"
+    elif collectees:
+        verdict = "ok_sans_nouveaute"
+    elif "auth" in etats and "ok" not in etats:
+        verdict = "erreur_authentification"
+    elif etats <= {"indisponible", "auth"}:
+        verdict = "sources_indisponibles"
+    else:
+        verdict = "aucune_collecte"
+    etat = {"verdict": verdict, "collectees": collectees, "nouvelles": nouvelles,
+            "sources": sources, "verifie_le": datetime.now().isoformat(timespec="seconds")}
+    Path("vie_sante.json").write_text(json.dumps(etat, ensure_ascii=False, indent=1))
+    logger.info("VIE_SANTE %s", json.dumps(etat, ensure_ascii=False))
 
 
 def main():
