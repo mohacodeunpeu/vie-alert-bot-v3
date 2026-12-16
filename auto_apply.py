@@ -17,8 +17,12 @@ import cv_generator
 
 logger = logging.getLogger(__name__)
 
-APPLY_URL    = "https://civiweb-api-prd.azurewebsites.net/api/Offers/Apply"
-DETAILS_URL  = "https://civiweb-api-prd.azurewebsites.net/api/Offers/{}"
+# 06/12/2026 : l'ancien hote civiweb-api-prd.azurewebsites.net repond
+# « Web App - Unavailable » (HTTP 403). Le scraper etait passe sur le nouvel hote
+# (PR 3) mais pas la candidature : du 06/12 au 16/12, chaque envoi prenait un 403.
+API_BASE     = "https://api-mon-vie-via.businessfrance.fr/api"
+APPLY_URL    = f"{API_BASE}/Offers/Apply"
+DETAILS_URL  = f"{API_BASE}/Offers/{{}}"
 APPLIED_FILE = Path("applied_offers.json")
 CV_FILE      = Path("cv.pdf")
 
@@ -44,6 +48,11 @@ def _load_applied() -> set:
         return set(json.loads(APPLIED_FILE.read_text(encoding="utf-8")))
     except Exception:
         return set()
+
+
+def applied_ids() -> set:
+    """IDs d'offres ou la candidature est deja partie (ou existait cote serveur)."""
+    return _load_applied()
 
 
 def _save_applied(applied: set) -> None:
