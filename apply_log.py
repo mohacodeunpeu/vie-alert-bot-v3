@@ -13,6 +13,7 @@ from pathlib import Path
 logger   = logging.getLogger(__name__)
 LOG_FILE = Path("applied_log.json")
 PENDING_FILE = Path("pending_review.json")
+MAX_ECHECS   = 4
 
 
 def _read_json(path: Path) -> list:
@@ -71,7 +72,8 @@ def log_application(offer: dict, score_result: dict, success: bool) -> None:
     records = _read_json(LOG_FILE)
     records.append(entry)
     _write_json(LOG_FILE, records)
-    logger.info("[LOG] Candidature enregistree : %s | score=%d | missions=%s",
+    logger.info("[LOG] Candidature %s : %s | score=%d | missions=%s",
+                "ENVOYEE" if success else "ECHOUEE (sera retentee)",
                 entry["titre"][:50], entry["score"],
                 ",".join(entry["matched_missions"][:2]) or "-")
 
@@ -85,15 +87,47 @@ def count_today() -> int:
     today = datetime.now().strftime("%Y-%m-%d")
     return sum(
         1 for r in _read_json(LOG_FILE)
-        if str(r.get("date", "")).startswith(today) and r.get("status") == "applied"
+        if str(r.get("date", "")).startswith(today)
+        and r.get("status") == "applied"
+        and r.get("success") is True
     )
 
 
-def log_pending(offer: dict, score_result: dict) -> None:
-    """Append une offre en zone review dans pending_review.json."""
+def ids_a_retenter(seuil: int, applied: set) -> set:
+    """Offres a (re)tenter : echecs d'envoi et offres mises en file faute de quota.
+
+    Une offre deja notifiee est marquee « vue » : sans cette file, un echec
+    (HTTP 403, reseau...) ou un quota atteint la faisait disparaitre pour de bon.
+    """
+    ids: set = set()
+    echecs: dict = {}
+    for r in _read_json(LOG_FILE):
+        if r.get("status") == "applied" and r.get("success") is not True:
+            oid = str(r.get("offer_id"))
+            echecs[oid] = echecs.get(oid, 0) + 1
+            ids.add(oid)
+    # Au-dela de MAX_ECHECS envois rates, l'offre est abandonnee (erreur durable).
+    ids -= {oid for oid, n in echecs.items() if n >= MAX_ECHECS}
+    for r in _read_json(PENDING_FILE):
+        if r.get("raison") == "quota" or int(r.get("score", 0) or 0) >= seuil:
+            ids.add(str(r.get("offer_id")))
+    return ids - {str(a) for a in applied}
+
+
+def retirer_pending(offer_id: str) -> None:
+    """Retire une offre de la file une fois la candidature envoyee."""
+    records = _read_json(PENDING_FILE)
+    reste = [r for r in records if str(r.get("offer_id")) != str(offer_id)]
+    if len(reste) != len(records):
+        _write_json(PENDING_FILE, reste)
+
+
+def log_pending(offer: dict, score_result: dict, raison: str = "review") -> None:
+    """Append une offre en zone review, ou en file faute de quota, dans pending_review.json."""
     entry = _build_entry(offer, score_result)
     entry["success"] = None
     entry["status"]  = "pending_review"
+    entry["raison"]  = raison
 
     records = _read_json(PENDING_FILE)
     # Eviter doublons : meme offer_id
