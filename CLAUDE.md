@@ -3,7 +3,7 @@
 ## REGLES CRITIQUES
 1. NE JAMAIS envoyer d'images. L'API crash avec "image exceeds 2000px". Utilise pdftotext pour inspecter les PDFs, jamais d'image.
 2. Mode autonome. Pas de confirmation entre etapes. Resume court a la fin.
-3. Push = rien a redeployer. Tout tourne sur GitHub Actions (bot.yml, cron */5,
+3. Push = rien a redeployer. Tout tourne sur GitHub Actions (bot.yml, toutes les 15 min au mieux,
    qui rafraichit le token puis lance le bot). Le Procfile est un reste de Railway.
 4. Conventional commits (feat/fix/refactor/chore).
 
@@ -26,7 +26,8 @@ les recruteurs l'ont rappele dessus (Bessand, VIE246499).
 ## FONCTIONS
 - Surveille nouvelles offres V.I.E.
 - Notif Discord pour TOUTES les offres
-- Postule auto sur offres ciblees
+- Prepare CV + lettre ; l'envoi automatique est COUPE depuis le 24/12/2026
+  (AUTO_APPLY dans bot.yml). Ne le rallumer qu'avec l'accord ecrit du proprietaire.
 - Genere CV + lettre personnalises
 - Recoit confirmations Business France
 
@@ -92,14 +93,21 @@ Verifier code, etendre si besoin (voir section FILTRE).
 - Pas de print(), utiliser logging
 - snake_case variables, UPPER_CASE constantes
 
+## METHODE
+- Regles : `.specify/memory/constitution.md`. Depot PUBLIC : aucune donnee personnelle ajoutee.
+- Fonctionnalite : /speckit-specify, /speckit-clarify, /speckit-plan, /speckit-tasks,
+  /speckit-implement, /speckit-converge. Bug : /speckit-bug-assess, /speckit-bug-fix, /speckit-bug-test.
+- Une ligne, un texte, un reglage : directement.
+- Une branche par sujet. `python -m pytest tests -q`, puis PR (workflow « Tests »). Fusion avec accord.
+
 ## WORKFLOW
 1. git status + git log
 2. Lire fichiers AVANT modifier
 3. Implementer
 4. Regenerer 4 samples (Brand Manager Dubai, Business Dev Chine, Chef Produit USA, Financial Analyst Singapour)
 5. Verifier qualite via pdftotext (jamais image)
-6. Commit + push
-7. Confirmer Railway redeploy
+6. Commit + push sur la branche, puis PR
+7. Apres fusion : lire un vrai passage du workflow « Bot VIE »
 
 ## NE PAS CASSER
 - Filtre geographique (sauf demande explicite)
