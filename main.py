@@ -16,7 +16,7 @@ import filters
 import scorer
 import apply_log
 
-AUTO_APPLY_ENABLED = os.environ.get("AUTO_APPLY", "true").lower() == "true"
+AUTO_APPLY_ENABLED = os.environ.get("AUTO_APPLY", "false").lower() == "true"
 MAX_DAILY_APPLIES  = int(os.environ.get("MAX_DAILY_APPLIES", "15"))
 # Budget temps d'un run (GitHub Actions). 0 = boucle infinie (worker classique).
 MAX_RUNTIME_SEC    = int(os.environ.get("MAX_RUNTIME_SEC", "0"))

@@ -89,7 +89,9 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GH_PAT:              ${{ secrets.GH_PAT }}
           GITHUB_REPO:         ${{ github.repository }}
-          AUTO_APPLY:          'true'
+          # 24/12/2026 : envoi coupe a la demande d'Amine. Le bot cherche et alerte
+          # sur Discord, il ne postule pas. Remettre 'true' seulement apres son accord.
+          AUTO_APPLY:          'false'
           MAX_DAILY_APPLIES:   '25'
           MAX_RUNTIME_SEC:     '240'
           MIN_INTERVAL:        '30'
