@@ -16,7 +16,7 @@ import filters
 import scorer
 import apply_log
 
-AUTO_APPLY_ENABLED = os.environ.get("AUTO_APPLY", "true").lower() == "true"
+AUTO_APPLY_ENABLED = os.environ.get("AUTO_APPLY", "false").lower() == "true"
 MAX_DAILY_APPLIES  = int(os.environ.get("MAX_DAILY_APPLIES", "15"))
 # Budget temps d'un run (GitHub Actions). 0 = boucle infinie (worker classique).
 MAX_RUNTIME_SEC    = int(os.environ.get("MAX_RUNTIME_SEC", "0"))
@@ -87,6 +87,29 @@ def _can_apply_today() -> bool:
     return _applies_today() < MAX_DAILY_APPLIES
 
 
+def _postuler_file_attente(offers: list) -> int:
+    """Retente les offres en file (echec d'envoi ou quota), meilleur score d'abord."""
+    ids = apply_log.ids_a_retenter(scorer.APPLY_THRESHOLD, auto_apply.applied_ids())
+    if not ids:
+        return 0
+    en_ligne = [o for o in offers if str(o.get("id", "")) in ids]
+    notes = sorted(((scorer.score_offer(o), o) for o in en_ligne),
+                   key=lambda t: -t[0]["total"])
+    logger.info("[FILE] %d offres a retenter (%d encore en ligne)", len(ids), len(en_ligne))
+    envoyees = 0
+    for score_result, offer in notes:
+        if score_result["total"] < scorer.APPLY_THRESHOLD:
+            continue
+        if not _can_apply_today():
+            break
+        success = auto_apply.apply_offer(offer)
+        apply_log.log_application(offer, score_result, success)
+        if success:
+            apply_log.retirer_pending(str(offer.get("id", "")))
+            envoyees += 1
+    return envoyees
+
+
 def run() -> None:
     setup_logging()
     logger.info("=" * 55)
@@ -145,6 +168,13 @@ def run() -> None:
             reviewed = 0
             skipped  = 0
 
+            # 0. File d'attente d'abord : echecs d'envoi et offres bloquees par
+            #    le quota, tant qu'elles sont encore en ligne.
+            #    Une seule fois par run : sinon une panne de l'API brulerait
+            #    tous les essais d'une offre en quelques minutes.
+            if AUTO_APPLY_ENABLED and cycle == 1:
+                applied += _postuler_file_attente(offers)
+
             for offer in new_offers:
                 cid = offer["composite_id"]
 
@@ -191,7 +221,7 @@ def run() -> None:
 
                 # Score >= seuil : candidature sniper
                 if not _can_apply_today():
-                    apply_log.log_pending(offer, score_result)
+                    apply_log.log_pending(offer, score_result, raison="quota")
                     logger.info("[SNIPER] Limite jour atteinte (%d/%d), queued | score=%d | %s",
                                 _applies_today(), MAX_DAILY_APPLIES,
                                 total, offer.get("titre", "")[:45])
@@ -200,6 +230,7 @@ def run() -> None:
                 success = auto_apply.apply_offer(offer)
                 apply_log.log_application(offer, score_result, success)
                 if success:
+                    apply_log.retirer_pending(str(offer.get("id", "")))
                     applied += 1
 
             elapsed = round(time.time() - t0, 1)

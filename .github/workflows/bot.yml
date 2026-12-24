@@ -6,7 +6,10 @@ name: Bot VIE
 # un token expire et prenait des HTTP 401 la majorite du temps.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    # 16/12/2026 : le cron */5 ne partait plus depuis le 05/12 (aucun run
+    # planifie en 11 jours) et, avant, GitHub ne l'executait que toutes les ~8 h.
+    # Un horaire moins dense et decale de l'heure pleine est mieux tenu.
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -86,8 +89,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GH_PAT:              ${{ secrets.GH_PAT }}
           GITHUB_REPO:         ${{ github.repository }}
-          AUTO_APPLY:          'true'
-          MAX_DAILY_APPLIES:   '15'
+          # 24/12/2026 : envoi coupe a la demande d'Amine. Le bot cherche et alerte
+          # sur Discord, il ne postule pas. Remettre 'true' seulement apres son accord.
+          AUTO_APPLY:          'false'
+          MAX_DAILY_APPLIES:   '25'
           MAX_RUNTIME_SEC:     '240'
           MIN_INTERVAL:        '30'
           MAX_INTERVAL:        '60'

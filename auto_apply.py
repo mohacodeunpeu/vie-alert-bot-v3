@@ -17,8 +17,12 @@ import cv_generator
 
 logger = logging.getLogger(__name__)
 
-APPLY_URL    = "https://civiweb-api-prd.azurewebsites.net/api/Offers/Apply"
-DETAILS_URL  = "https://civiweb-api-prd.azurewebsites.net/api/Offers/{}"
+# 06/12/2026 : l'ancien hote civiweb-api-prd.azurewebsites.net repond
+# « Web App - Unavailable » (HTTP 403). Le scraper etait passe sur le nouvel hote
+# (PR 3) mais pas la candidature : du 06/12 au 16/12, chaque envoi prenait un 403.
+API_BASE     = "https://api-mon-vie-via.businessfrance.fr/api"
+APPLY_URL    = f"{API_BASE}/Offers/Apply"
+DETAILS_URL  = f"{API_BASE}/Offers/{{}}"
 APPLIED_FILE = Path("applied_offers.json")
 CV_FILE      = Path("cv.pdf")
 
@@ -46,6 +50,11 @@ def _load_applied() -> set:
         return set()
 
 
+def applied_ids() -> set:
+    """IDs d'offres ou la candidature est deja partie (ou existait cote serveur)."""
+    return _load_applied()
+
+
 def _save_applied(applied: set) -> None:
     try:
         APPLIED_FILE.write_text(json.dumps(sorted(applied), indent=2), encoding="utf-8")
@@ -60,10 +69,14 @@ def _safe_text(text: str) -> str:
 
     Les accents passent sans souci : la police de base couvre le latin-1, donc
     « Negociation » n'avait aucune raison de s'ecrire sans accent. Le symbole EUR
-    est le seul vrai refus de la police, d'ou la premiere ligne ci-dessous —
-    sans elle, ecrire « 360 k€/mois » dans la lettre leve
-    FPDFUnicodeEncodingException a la generation, donc une candidature perdue
-    en silence.
+    est un vrai refus de la police, d'ou la premiere ligne ci-dessous — sans
+    elle, un « k€ » dans la lettre leve FPDFUnicodeEncodingException a la
+    generation, donc une candidature perdue en silence.
+
+    « œ » (cœur, œuvre) est hors latin-1 lui aussi : le 06/10/2026 il a fait
+    tomber la lettre « Financial Analyst ». Derniere ligne de defense : tout
+    caractere restant hors latin-1 est remplace plutot que de faire echouer
+    la candidature.
     """
     repl = {
         "k€": "k EUR", "€": " EUR",
@@ -72,10 +85,11 @@ def _safe_text(text: str) -> str:
         "“": '"', "”": '"',
         "…": "...", " ": " ",
         " ": " ",
+        "œ": "oe", "Œ": "OE",
     }
     for k, v in repl.items():
         text = text.replace(k, v)
-    return text
+    return text.encode("latin-1", "replace").decode("latin-1")
 
 
 def _generate_cover_pdf(text: str, offer: dict | None = None) -> bytes:
