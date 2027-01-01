@@ -3,7 +3,7 @@
 ## REGLES CRITIQUES
 1. NE JAMAIS envoyer d'images. L'API crash avec "image exceeds 2000px". Utilise pdftotext pour inspecter les PDFs, jamais d'image.
 2. Mode autonome. Pas de confirmation entre etapes. Resume court a la fin.
-3. Push = rien a redeployer. Tout tourne sur GitHub Actions (bot.yml, toutes les 15 min au mieux,
+3. Push = rien a redeployer. Tout tourne sur GitHub Actions (bot.yml, deux fois par jour,
    qui rafraichit le token puis lance le bot). Le Procfile est un reste de Railway.
 4. Conventional commits (feat/fix/refactor/chore).
 
